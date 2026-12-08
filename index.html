@@ -50,6 +50,12 @@
   #editor ul, #editor ol { margin: 0 0 .55em 1.5em; } #editor blockquote { border-left: 3px solid var(--border); padding-left: 14px; color: var(--muted); margin: 0 0 .55em; }
   #editor a { color: var(--accent); }
   footer { background: var(--bar); border-top: 1px solid var(--border); padding: 5px 16px; font-size: 12.5px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; }
+  #editor table { border-collapse: collapse; margin: 0 0 .8em; width: 100%; }
+  #editor td, #editor th { border: 1px solid var(--border); padding: 7px 10px; min-width: 60px; }
+  #editor img { max-width: 100%; border-radius: 4px; }
+  #findBar { display:none; background: var(--bar); border-bottom: 1px solid var(--border); padding: 8px 14px; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #findBar.open { display: flex; }
+  #findBar input { background: var(--bg); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; }
   @media (max-width: 760px) {
     #sidebar { display: none; position: fixed; z-index: 50; height: 100%; box-shadow: 2px 0 12px rgba(0,0,0,.25); }
     #sidebar.open { display: block; }
@@ -70,7 +76,7 @@
   <span id="saveState">Sove</span>
   <div class="spacer"></div>
   <button class="hbtn ghost" id="importBtn">📂 Louvri fichye</button>
-  <input type="file" id="fileInput" accept=".txt,.md,.html" hidden>
+  <input type="file" id="fileInput" accept=".txt,.md,.html,.docx" hidden>
   <button class="hbtn ghost" id="themeBtn" title="Mòd nwa / klè">🌙</button>
   <button class="hbtn" id="downloadBtn">⬇ Telechaje</button>
 </header>
@@ -113,9 +119,25 @@
   <button class="tbtn" data-cmd="indent" title="Ogmante endantasyon">⇥</button>
   <div class="sep"></div>
   <button class="tbtn" id="linkBtn" title="Mete lyen">🔗</button>
+  <button class="tbtn" id="tableBtn" title="Mete tablo">▦</button>
+  <button class="tbtn" id="imageBtn" title="Mete imaj">🖼</button>
+  <input type="file" id="imgInput" accept="image/*" hidden>
+  <button class="tbtn" data-cmd="insertHorizontalRule" title="Liy orizontal">―</button>
+  <button class="tbtn" id="findBtn" title="Chèche epi ranplase (Ctrl+H)">🔍</button>
+  <button class="tbtn" id="historyBtn" title="Istorik vèsyon yo">🕘</button>
+  <button class="tbtn" id="zoomOut" title="Zoom -">−</button>
+  <button class="tbtn" id="zoomIn" title="Zoom +">＋</button>
   <button class="tbtn" data-cmd="removeFormat" title="Efase fòma">✕f</button>
 </div>
 
+<div id="findBar">
+  <input id="findText" placeholder="Chèche…">
+  <input id="replaceText" placeholder="Ranplase pa…">
+  <button class="hbtn ghost" id="replaceOne">Ranplase</button>
+  <button class="hbtn ghost" id="replaceAll">Ranplase tout</button>
+  <span id="findCount" style="color:var(--muted);font-size:13px"></span>
+  <button class="tbtn" id="findClose">✕</button>
+</div>
 <main>
   <aside id="sidebar">
     <button class="hbtn" id="newDoc">＋ Nouvo dokiman</button>
@@ -314,6 +336,130 @@ $("downloadBtn").addEventListener("click", () => {
   if (choice === "1") saveBlob(docxBlob(), base + ".docx");
   else if (choice === "2") saveBlob(new Blob([editor.innerText], { type: "text/plain;charset=utf-8" }), base + ".txt");
   else if (choice === "3") window.print();
+});
+
+
+/* --- Fonksyon pwisan: tablo, imaj, chèche-ranplase, istorik, zoom, enpòte DOCX --- */
+$("tableBtn").addEventListener("click", () => {
+  const spec = prompt("Tablo: konbyen ranje x kolòn? (egz: 3x4)", "3x3");
+  if (!spec) return;
+  const m = spec.match(/(\d+)\s*x\s*(\d+)/i); if (!m) return;
+  const rows = Math.min(30, +m[1]), cols = Math.min(12, +m[2]);
+  let html = "<table>";
+  for (let r = 0; r < rows; r++) { html += "<tr>"; for (let c = 0; c < cols; c++) html += "<td><br></td>"; html += "</tr>"; }
+  html += "</table><p><br></p>";
+  document.execCommand("insertHTML", false, html); scheduleSave(); editor.focus();
+});
+$("imageBtn").addEventListener("click", () => $("imgInput").click());
+$("imgInput").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => { document.execCommand("insertHTML", false, '<img src="' + reader.result + '"><p><br></p>'); scheduleSave(); };
+  reader.readAsDataURL(f); e.target.value = "";
+});
+let zoom = 1;
+function setZoom(z) { zoom = Math.max(.5, Math.min(2, z)); $("page").style.transform = "scale(" + zoom + ")"; $("page").style.transformOrigin = "top center"; }
+$("zoomIn").addEventListener("click", () => setZoom(zoom + .1));
+$("zoomOut").addEventListener("click", () => setZoom(zoom - .1));
+
+function countMatches(q) { return q ? editor.innerText.toLowerCase().split(q.toLowerCase()).length - 1 : 0; }
+$("findBtn").addEventListener("click", () => { $("findBar").classList.add("open"); $("findText").focus(); });
+$("findClose").addEventListener("click", () => $("findBar").classList.remove("open"));
+$("findText").addEventListener("input", e => { $("findCount").textContent = countMatches(e.target.value) + " rezilta"; });
+function replaceInEditor(all) {
+  const q = $("findText").value, r = $("replaceText").value;
+  if (!q) return;
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  let done = false;
+  for (const n of nodes) {
+    const idx = n.nodeValue.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) continue;
+    if (all) {
+      n.nodeValue = n.nodeValue.split(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(r);
+    } else if (!done) {
+      n.nodeValue = n.nodeValue.slice(0, idx) + r + n.nodeValue.slice(idx + q.length); done = true; break;
+    }
+  }
+  scheduleSave(); updateCounts();
+  $("findCount").textContent = countMatches(q) + " rezilta";
+}
+$("replaceOne").addEventListener("click", () => replaceInEditor(false));
+$("replaceAll").addEventListener("click", () => replaceInEditor(true));
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "h") { e.preventDefault(); $("findBar").classList.add("open"); $("findText").focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); scheduleSave(); }
+});
+
+/* Istorik vèsyon: snapshot chak 2 minit si dokiman an chanje, max 20 */
+const HKEY = KEY + "-history";
+function snapshots() { try { return JSON.parse(localStorage.getItem(HKEY)) || {}; } catch (e) { return {}; } }
+setInterval(() => {
+  const d = current(); if (!d) return;
+  const all = snapshots(); const list = all[d.id] || [];
+  if (list.length && list[0].html === editor.innerHTML) return;
+  list.unshift({ ts: Date.now(), title: titleInput.value, html: editor.innerHTML });
+  all[d.id] = list.slice(0, 20);
+  try { localStorage.setItem(HKEY, JSON.stringify(all)); } catch (e) {}
+}, 120000);
+$("historyBtn").addEventListener("click", () => {
+  const list = (snapshots()[currentId] || []);
+  if (!list.length) { alert("Pa gen vèsyon anrejistre ankò. Istorik la sove yon kopi chak 2 minit pandan w ap ekri."); return; }
+  const menu = list.map((v, i) => (i + 1) + ". " + fmtDate(v.ts) + " — " + v.title).join("\n");
+  const pick = prompt("Chwazi yon vèsyon pou retabli (nimewo):\n" + menu);
+  const v = list[parseInt(pick, 10) - 1];
+  if (v && confirm("Retabli vèsyon " + fmtDate(v.ts) + " la? Tèks aktyèl la ap ranplase.")) {
+    editor.innerHTML = v.html; titleInput.value = v.title; scheduleSave(); updateCounts();
+  }
+});
+
+/* Enpòte DOCX: dekonprese word/document.xml epi konvèti an HTML */
+async function importDocx(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const view = new DataView(buf.buffer);
+  let xml = null;
+  for (let i = 0; i < buf.length - 30; i++) {
+    if (view.getUint32(i, true) !== 0x04034b50) continue;
+    const method = view.getUint16(i + 8, true);
+    const compSize = view.getUint32(i + 18, true);
+    const nameLen = view.getUint16(i + 26, true), extraLen = view.getUint16(i + 28, true);
+    const name = new TextDecoder().decode(buf.slice(i + 30, i + 30 + nameLen));
+    const dataStart = i + 30 + nameLen + extraLen;
+    if (name === "word/document.xml") {
+      const comp = buf.slice(dataStart, dataStart + compSize);
+      if (method === 0) xml = new TextDecoder().decode(comp);
+      else {
+        const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        xml = await new Response(stream).text();
+      }
+      break;
+    }
+    i = dataStart + compSize - 1;
+  }
+  if (!xml) throw new Error("document.xml pa jwenn");
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const paras = [...doc.getElementsByTagName("w:p")].map(p => {
+    const runs = [...p.getElementsByTagName("w:r")].map(r => {
+      const t = [...r.getElementsByTagName("w:t")].map(x => x.textContent).join("");
+      if (!t) return "";
+      const esc = t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const bold = r.getElementsByTagName("w:b").length, ital = r.getElementsByTagName("w:i").length;
+      return (bold ? "<b>" : "") + (ital ? "<i>" : "") + esc + (ital ? "</i>" : "") + (bold ? "</b>" : "");
+    }).join("");
+    return runs.trim() ? "<p>" + runs + "</p>" : "";
+  }).filter(Boolean);
+  return paras.join("") || "<p></p>";
+}
+const origFileHandler = $("fileInput").onchange;
+$("fileInput").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f || !/\.docx$/i.test(f.name)) return;
+  try {
+    const html = await importDocx(f);
+    const d = { id: uid(), title: f.name.replace(/\.docx$/i, ""), html, updated: Date.now() };
+    docs.unshift(d); persist(); openDoc(d.id);
+  } catch (err) { alert("M pa t ka louvri fichye DOCX sa a: " + err.message); }
+  e.target.value = "";
 });
 
 load(); openDoc(currentId);
