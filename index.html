@@ -46,7 +46,9 @@
   #page { background: var(--page); max-width: 816px; min-height: 1056px; margin: 0 auto; padding: 72px 84px; box-shadow: 0 1px 4px rgba(60,64,67,.25); border-radius: 2px; }
   #editor { outline: none; font-size: 16px; line-height: 1.65; min-height: 900px; word-wrap: break-word; }
   #editor h1 { font-size: 30px; margin: .6em 0 .4em; } #editor h2 { font-size: 23px; margin: .6em 0 .4em; }
-  #editor h3 { font-size: 18px; margin: .6em 0 .4em; } #editor p { margin: 0 0 .55em; }
+  #editor h3 { font-size: 18px; margin: .6em 0 .4em; }
+  #editor h4 { font-size: 16px; margin: .6em 0 .4em; } #editor h5 { font-size: 14px; margin: .6em 0 .4em; }
+  #editor h6 { font-size: 12.5px; margin: .6em 0 .4em; text-transform: uppercase; letter-spacing: .04em; } #editor p { margin: 0 0 .55em; }
   #editor ul, #editor ol { margin: 0 0 .55em 1.5em; } #editor blockquote { border-left: 3px solid var(--border); padding-left: 14px; color: var(--muted); margin: 0 0 .55em; }
   #editor a { color: var(--accent); }
   footer { background: var(--bar); border-top: 1px solid var(--border); padding: 5px 16px; font-size: 12.5px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; }
@@ -86,8 +88,10 @@
   <button class="tbtn" data-cmd="redo" title="Refè (Ctrl+Y)">↷</button>
   <div class="sep"></div>
   <select id="blockSel" title="Estil paragraf">
-    <option value="P">Tèks nòmal</option><option value="H1">Tit 1</option>
-    <option value="H2">Tit 2</option><option value="H3">Tit 3</option>
+    <option value="P">Tèks nòmal</option><option value="H1">Tit 1 (H1)</option>
+    <option value="H2">Tit 2 (H2)</option><option value="H3">Tit 3 (H3)</option>
+    <option value="H4">Tit 4 (H4)</option><option value="H5">Tit 5 (H5)</option>
+    <option value="H6">Tit 6 (H6)</option>
     <option value="BLOCKQUOTE">Sitasyon</option>
   </select>
   <select id="fontSel" title="Polis">
@@ -100,6 +104,9 @@
     <option value="3">16</option><option value="4">18</option><option value="5">24</option>
     <option value="6">32</option><option value="7">48</option>
   </select>
+  <button class="tbtn" data-block="H1" title="Tit 1 (Ctrl+Alt+1)"><b>H1</b></button>
+  <button class="tbtn" data-block="H2" title="Tit 2 (Ctrl+Alt+2)"><b>H2</b></button>
+  <button class="tbtn" data-block="H3" title="Tit 3 (Ctrl+Alt+3)"><b>H3</b></button>
   <div class="sep"></div>
   <button class="tbtn" data-cmd="bold" title="Gras (Ctrl+B)"><b>G</b></button>
   <button class="tbtn" data-cmd="italic" title="Italik (Ctrl+I)"><i>I</i></button>
@@ -295,10 +302,10 @@ function zipStore(files) {
 }
 function docxBlob() {
   const blocks = [];
-  editor.querySelectorAll("h1,h2,h3,p,li,blockquote").forEach(el => {
+  editor.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,blockquote").forEach(el => {
     const text = el.innerText.trim(); if (!text) return;
     const tag = el.tagName;
-    const size = tag === "H1" ? 36 : tag === "H2" ? 30 : tag === "H3" ? 26 : 24;
+    const size = tag === "H1" ? 36 : tag === "H2" ? 30 : tag === "H3" ? 26 : tag === "H4" ? 24 : tag === "H5" ? 22 : tag === "H6" ? 20 : 24;
     const bold = tag[0] === "H" || el.querySelector("b,strong") && el.innerText === el.querySelector("b,strong").innerText;
     blocks.push('<w:p><w:pPr><w:spacing w:after="140" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr>' +
       (bold ? "<w:b/>" : "") + '<w:sz w:val="' + size + '"/></w:rPr><w:t xml:space="preserve">' +
@@ -461,6 +468,45 @@ $("fileInput").addEventListener("change", async e => {
   } catch (err) { alert("M pa t ka louvri fichye DOCX sa a: " + err.message); }
   e.target.value = "";
 });
+
+
+/* --- Tab + Tit H1-H6 --- */
+document.querySelectorAll("[data-block]").forEach(btn => {
+  btn.addEventListener("mousedown", e => e.preventDefault());
+  btn.addEventListener("click", () => {
+    document.execCommand("formatBlock", false, btn.dataset.block);
+    $("blockSel").value = btn.dataset.block;
+    editor.focus(); scheduleSave();
+  });
+});
+editor.addEventListener("keydown", e => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const sel = window.getSelection();
+    const node = sel.anchorNode;
+    const inList = node && (node.nodeType === 1 ? node : node.parentElement).closest("li");
+    if (inList) {
+      document.execCommand(e.shiftKey ? "outdent" : "indent", false, null);
+    } else if (e.shiftKey) {
+      document.execCommand("outdent", false, null);
+    } else if (sel.isCollapsed && sel.anchorOffset === 0) {
+      document.execCommand("indent", false, null);
+    } else {
+      document.execCommand("insertText", false, "\t");
+    }
+    scheduleSave();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && /^[0-6]$/.test(e.key)) {
+    e.preventDefault();
+    const block = e.key === "0" ? "P" : "H" + e.key;
+    document.execCommand("formatBlock", false, block);
+    $("blockSel").value = block;
+    scheduleSave();
+  }
+});
+/* Tab la rete vizib epi aliyen nan tèks la */
+editor.style.tabSize = "4";
+editor.style.whiteSpace = "pre-wrap";
 
 load(); openDoc(currentId);
 </script>
