@@ -97,6 +97,15 @@
   .picker button { border: none; background: transparent; font-size: 20px; padding: 5px; border-radius: 6px; cursor: pointer; color: var(--ink); }
   .picker button:hover { background: var(--hover); }
   #docSearch { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--ink); margin-bottom: 10px; font-size: 13.5px; }
+  #ruler { display: none; height: 22px; background: var(--bar); border-bottom: 1px solid var(--border); position: relative; overflow: hidden; font-size: 9px; color: var(--muted); }
+  #ruler.open { display: block; }
+  #ruler span { position: absolute; top: 3px; transform: translateX(-50%); }
+  #ruler i { position: absolute; bottom: 0; width: 1px; height: 7px; background: var(--border); }
+  body.compact header, body.compact #menubar { display: none; }
+  #editor.suggest ins { background: #d3e3fd; text-decoration: none; }
+  #page { position: relative; }
+  #watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: 90px; font-weight: 800; color: rgba(120,120,120,.13); transform: rotate(-32deg); text-transform: uppercase; }
+  .docitem .star { color: #f9ab00; }
   @media (max-width: 1100px) { #comments { position: fixed; right: 0; height: 100%; z-index: 49; box-shadow: -2px 0 12px rgba(0,0,0,.25); } }
   @media (max-width: 1100px) { #outline { display: none; } #outline.open { display: block; position: fixed; z-index: 49; height: 100%; box-shadow: 2px 0 12px rgba(0,0,0,.25); } }
   @media (max-width: 760px) {
@@ -148,6 +157,14 @@
     <button data-act="find">Chèche epi ranplase (Ctrl+H)</button>
     <button data-act="selectall">Seleksyone tout (Ctrl+A)</button>
   </div></div>
+  <div class="menu"><button>Afichaj</button><div class="dropdown">
+    <button data-act="ruler">Règ (ruler)</button>
+    <button data-act="pageless">Fòma san paj / ak paj</button>
+    <button data-act="linenumbers">Nimewo liy</button>
+    <button data-act="mode">Mòd: Modifye / Sijere / Li sèlman</button>
+    <button data-act="compact">Mòd konpak</button>
+    <button data-act="menusearch">Chèche nan meni yo (Alt+/)</button>
+  </div></div>
   <div class="menu"><button>Mete</button><div class="dropdown">
     <button data-act="image">Imaj…</button>
     <button data-act="table">Tablo…</button>
@@ -160,12 +177,21 @@
     <button data-act="date">Dat jodi a</button>
     <button data-act="special">Karaktè espesyal…</button>
     <button data-act="emoji">Emoji…</button>
+    <button data-act="drawing">Desen…</button>
+    <button data-act="chart">Grafik (chart)…</button>
+    <button data-act="equation">Ekwasyon…</button>
+    <button data-act="watermark">Filigràn (watermark)…</button>
+    <button data-act="pagenum">Nimewo paj nan pye paj</button>
+    <button data-act="bookmark">Signè (bookmark)</button>
   </div></div>
   <div class="menu"><button>Fòma</button><div class="dropdown">
     <button data-act="checklist">Lis verifikasyon ☑</button>
     <button data-act="columns">Kolòn (1 / 2)</button>
     <button data-act="spacing">Entèliy…</button>
     <button data-act="clearformat">Efase fòma</button>
+    <button data-act="case">Chanje majiskil/miniskil…</button>
+    <button data-act="sortlist">Triye lis la A→Z</button>
+    <button data-act="tableops">Tablo: ajoute/retire ranje-kolòn…</button>
   </div></div>
   <div class="menu"><button>Zouti</button><div class="dropdown">
     <button data-act="wordcount">Konte mo…</button>
@@ -173,8 +199,12 @@
     <button data-act="spelllang">Lang koreksyon…</button>
     <button data-act="history">Istorik vèsyon yo</button>
     <button data-act="comments">Montre/kache kòmantè yo</button>
+    <button data-act="nameversion">Bay vèsyon aktyèl la yon non</button>
+    <button data-act="star">⭐ Mete dokiman an an favori</button>
+    <button data-act="readaloud">Li dokiman an awotvwa 🔊</button>
   </div></div>
 </nav>
+<div id="ruler"></div>
 <div id="toolbar">
   <button class="tbtn" data-cmd="undo" title="Defè (Ctrl+Z)">↶</button>
   <button class="tbtn" data-cmd="redo" title="Refè (Ctrl+Y)">↷</button>
@@ -255,7 +285,7 @@
     <div id="outlineEmpty">Tit ou mete yo (H1, H2, H3…) ap parèt isit la otomatikman.</div>
   </aside>
   <div id="scroll">
-    <div id="page">
+    <div id="page"><div id="watermark"></div>
       <div id="pageHeader" contenteditable="true" data-ph="Antèt (klike pou ekri)"></div>
       <div id="editor" contenteditable="true" spellcheck="true"></div>
       <div id="pageFooter" contenteditable="true" data-ph="Pye paj (klike pou ekri)"></div>
@@ -881,6 +911,258 @@ $("docSearch").addEventListener("input", e => {
 /* Lè dokiman chanje: aplike miz an paj + kòmantè */
 const _openDoc2 = openDoc;
 openDoc = function (id) { _openDoc2(id); applyPage(); renderComments(); };
+
+
+/* --- Dezyèm vag: tout rès fonksyon Docs ki pa bezwen sèvè --- */
+/* Règ */
+(function buildRuler() {
+  const r = $("ruler");
+  for (let cm = 0; cm <= 21; cm++) {
+    const x = cm * 37.8;
+    const t = document.createElement("i"); t.style.left = x + "px"; r.appendChild(t);
+    if (cm > 0) { const n = document.createElement("span"); n.textContent = cm; n.style.left = x + "px"; r.appendChild(n); }
+  }
+})();
+
+let editMode = "edit"; // edit | suggest | view
+Object.assign(ACTIONS, {
+  ruler: () => $("ruler").classList.toggle("open"),
+  pageless: () => {
+    const d = current(); d.pageless = !d.pageless; persist();
+    $("page").style.maxWidth = d.pageless ? "1100px" : "";
+    $("page").style.minHeight = d.pageless ? "auto" : "";
+    if (!d.pageless) applyPage();
+  },
+  linenumbers: () => {
+    const on = editor.dataset.lines === "1";
+    editor.dataset.lines = on ? "" : "1";
+    [...editor.children].forEach((el, i) => {
+      el.style.position = on ? "" : "relative";
+      el.dataset.n = on ? "" : String(i + 1);
+    });
+    if (!on) alert("Nimewo liy yo aktive (paragraf). Re-klike pou retire.");
+  },
+  mode: () => {
+    const pick = prompt("Mòd:\n1 = Modifye\n2 = Sijere (nouvo tèks an ble)\n3 = Li sèlman", "1");
+    editMode = pick === "2" ? "suggest" : pick === "3" ? "view" : "edit";
+    editor.contentEditable = editMode !== "view";
+    editor.classList.toggle("suggest", editMode === "suggest");
+    saveState.textContent = editMode === "suggest" ? "Mòd sijesyon" : editMode === "view" ? "Mòd lekti" : "Sove";
+  },
+  compact: () => document.body.classList.toggle("compact"),
+  menusearch: () => {
+    const q = prompt("Ki fonksyon w ap chèche? (egz: tablo, kòmantè, grafik)");
+    if (!q) return;
+    const btn = [...document.querySelectorAll("[data-act]")]
+      .find(b => b.textContent.toLowerCase().includes(q.toLowerCase()));
+    if (btn) ACTIONS[btn.dataset.act](); else alert("M pa jwenn fonksyon sa a nan meni yo.");
+  },
+  drawing: () => {
+    const c = document.createElement("canvas"); c.width = 640; c.height = 400;
+    c.style.cssText = "position:fixed;inset:0;margin:auto;z-index:95;background:#fff;border:2px solid var(--accent);border-radius:12px;touch-action:none;cursor:crosshair;max-width:94vw";
+    document.body.appendChild(c);
+    const ctx = c.getContext("2d"); ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = "#1a73e8";
+    let drawing = false;
+    const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * 640 / r.width, (e.clientY - r.top) * 400 / r.height]; };
+    c.addEventListener("pointerdown", e => { drawing = true; ctx.beginPath(); ctx.moveTo(...pos(e)); });
+    c.addEventListener("pointermove", e => { if (drawing) { ctx.lineTo(...pos(e)); ctx.stroke(); } });
+    c.addEventListener("pointerup", () => drawing = false);
+    const bar = document.createElement("div");
+    bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:6vh;z-index:96;display:flex;gap:8px";
+    bar.innerHTML = '<button class="hbtn">Mete desen an</button><button class="hbtn ghost">Anile</button>';
+    document.body.appendChild(bar);
+    bar.children[0].addEventListener("click", () => {
+      document.execCommand("insertHTML", false, '<img src="' + c.toDataURL("image/png") + '"><p><br></p>');
+      c.remove(); bar.remove(); scheduleSave(); editor.focus();
+    });
+    bar.children[1].addEventListener("click", () => { c.remove(); bar.remove(); });
+  },
+  chart: () => {
+    const spec = prompt("Grafik an ba: etikèt=valè, separe ak vigil\nEgzanp: Jan=12, Fev=19, Mas=8", "Jan=12, Fev=19, Mas=8");
+    if (!spec) return;
+    const data = spec.split(",").map(p => { const [k, v] = p.split("="); return [k.trim(), parseFloat(v) || 0]; }).filter(d => d[0]);
+    if (!data.length) return;
+    const c = document.createElement("canvas"); c.width = 640; c.height = 380;
+    const ctx = c.getContext("2d");
+    const max = Math.max(...data.map(d => d[1])) || 1;
+    const bw = 560 / data.length;
+    ctx.font = "15px Arial"; ctx.textAlign = "center";
+    data.forEach(([k, v], i) => {
+      const h = (v / max) * 290, x = 40 + i * bw;
+      ctx.fillStyle = ["#1a73e8", "#d93025", "#f9ab00", "#188038", "#9334e6", "#e8710a"][i % 6];
+      ctx.fillRect(x + 8, 330 - h, bw - 16, h);
+      ctx.fillStyle = "#202124"; ctx.fillText(String(v), x + bw / 2, 322 - h);
+      ctx.fillText(k, x + bw / 2, 355);
+    });
+    document.execCommand("insertHTML", false, '<img src="' + c.toDataURL("image/png") + '"><p><br></p>');
+    scheduleSave();
+  },
+  equation: () => {
+    const eq = prompt("Ekwasyon (senbòl: π √ ∞ ∑ ∫ ≤ ≥ ≠ ± × ÷ ² ³ ½):", "E = mc²");
+    if (!eq) return;
+    document.execCommand("insertHTML", false,
+      '<span style="font-family:Georgia,serif;font-style:italic;background:var(--hover);padding:2px 10px;border-radius:6px">' +
+      eq.replace(/</g, "&lt;") + "</span> ");
+    scheduleSave();
+  },
+  watermark: () => {
+    const d = current();
+    const t = prompt("Tèks filigràn nan (vid pou retire):", d.watermark || "BOUYON");
+    if (t === null) return;
+    d.watermark = t; persist(); $("watermark").textContent = t;
+  },
+  pagenum: () => {
+    $("pageFooter").innerHTML = ($("pageFooter").innerHTML || "") + ' <span style="float:right">Paj 1</span>';
+    current().footer = $("pageFooter").innerHTML; persist();
+  },
+  bookmark: () => {
+    const name = prompt("Non signè a:"); if (!name) return;
+    document.execCommand("insertHTML", false, '<a id="bm-' + name.replace(/\W+/g, "-") + '" style="color:var(--accent)">🔖 ' +
+      name.replace(/</g, "&lt;") + "</a> ");
+    scheduleSave();
+  },
+  case: () => {
+    const sel = window.getSelection(); const text = sel.toString();
+    if (!text) { alert("Seleksyone tèks la anvan."); return; }
+    const pick = prompt("1 = MAJISKIL\n2 = miniskil\n3 = Chak Mo An Majiskil", "1");
+    const out = pick === "2" ? text.toLowerCase()
+      : pick === "3" ? text.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase())
+      : text.toUpperCase();
+    document.execCommand("insertText", false, out); scheduleSave();
+  },
+  sortlist: () => {
+    const sel = window.getSelection();
+    const node = sel.anchorNode;
+    const list = node && (node.nodeType === 1 ? node : node.parentElement).closest("ul,ol");
+    if (!list) { alert("Mete kisè a nan lis ou vle triye a."); return; }
+    [...list.children].sort((a, b) => a.innerText.localeCompare(b.innerText))
+      .forEach(li => list.appendChild(li));
+    scheduleSave();
+  },
+  tableops: () => {
+    const sel = window.getSelection(); const node = sel.anchorNode;
+    const td = node && (node.nodeType === 1 ? node : node.parentElement).closest("td,th");
+    if (!td) { alert("Mete kisè a nan tablo a anvan."); return; }
+    const tr = td.parentElement, table = td.closest("table");
+    const pick = prompt("1 = Ajoute ranje anba\n2 = Ajoute kolòn adwat\n3 = Retire ranje a\n4 = Retire kolòn nan", "1");
+    if (pick === "1") {
+      const row = document.createElement("tr");
+      for (let i = 0; i < tr.children.length; i++) row.innerHTML += "<td><br></td>";
+      tr.after(row);
+    } else if (pick === "2") {
+      const idx = [...tr.children].indexOf(td);
+      [...table.rows].forEach(r => { const c = document.createElement("td"); c.innerHTML = "<br>"; r.children[idx].after(c); });
+    } else if (pick === "3") tr.remove();
+    else if (pick === "4") {
+      const idx = [...tr.children].indexOf(td);
+      [...table.rows].forEach(r => r.children[idx] && r.children[idx].remove());
+    }
+    scheduleSave();
+  },
+  nameversion: () => {
+    const name = prompt("Non vèsyon sa a:"); if (!name) return;
+    const all = snapshots(); const list = all[currentId] || [];
+    list.unshift({ ts: Date.now(), title: "⭐ " + name, html: editor.innerHTML });
+    all[currentId] = list.slice(0, 20);
+    localStorage.setItem(HKEY, JSON.stringify(all));
+    alert("Vèsyon « " + name + " » anrejistre nan istorik la (🕘).");
+  },
+  star: () => { const d = current(); d.star = !d.star; persist(); renderList(); },
+  readaloud: () => {
+    if (!window.speechSynthesis) { alert("Navigatè a pa sipòte lekti awotvwa."); return; }
+    if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+    const u = new SpeechSynthesisUtterance(editor.innerText.slice(0, 4000));
+    u.lang = editor.lang === "ht" ? "fr-FR" : (editor.lang || "fr") + "-" + (editor.lang || "fr").toUpperCase();
+    speechSynthesis.speak(u);
+  }
+});
+document.querySelectorAll("[data-act]").forEach(b => {
+  if (!b.dataset.bound) { b.dataset.bound = "1"; b.addEventListener("click", e => {
+    e.stopPropagation(); document.querySelectorAll(".menu").forEach(x => x.classList.remove("open"));
+    if (ACTIONS[b.dataset.act]) ACTIONS[b.dataset.act]();
+  }); }
+});
+
+/* Rakousi Docs: Ctrl+K lyen, Ctrl+Alt+M kòmantè, Ctrl+Alt+F nòt, Ctrl+Enter sote paj,
+   Alt+/ rechèch meni, Ctrl+Shift+↑/↓ deplase paragraf, Ctrl+\ efase fòma */
+document.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); ACTIONS.link(); }
+  if (mod && e.altKey && e.key.toLowerCase() === "m") { e.preventDefault(); addComment(); }
+  if (mod && e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); ACTIONS.footnote(); }
+  if (mod && e.key === "Enter") { e.preventDefault(); ACTIONS.pagebreak(); }
+  if (e.altKey && e.key === "/") { e.preventDefault(); ACTIONS.menusearch(); }
+  if (mod && e.key === "\\") { e.preventDefault(); ACTIONS.clearformat(); }
+  if (mod && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault();
+    const sel = window.getSelection(); const node = sel.anchorNode;
+    const block = node && (node.nodeType === 1 ? node : node.parentElement)
+      .closest("p,h1,h2,h3,h4,h5,h6,li,blockquote");
+    if (!block) return;
+    if (e.key === "ArrowUp" && block.previousElementSibling) block.previousElementSibling.before(block);
+    if (e.key === "ArrowDown" && block.nextElementSibling) block.nextElementSibling.after(block);
+    scheduleSave(); renderOutline();
+  }
+});
+
+/* Ranplasman otomatik + markdown rapid: -- → —, ... → …, # + espas → H1, - + espas → lis */
+editor.addEventListener("input", () => {
+  if (editMode === "suggest") return;
+  const sel = window.getSelection(); const node = sel.anchorNode;
+  if (!node || node.nodeType !== 3) return;
+  const before = node.nodeValue.slice(0, sel.anchorOffset);
+  const subs = [["--", "—"], ["...", "…"], ["(c)", "©"], ["(r)", "®"], ["->", "→"]];
+  for (const [from, to] of subs) {
+    if (before.endsWith(from)) {
+      node.nodeValue = node.nodeValue.slice(0, sel.anchorOffset - from.length) + to +
+        node.nodeValue.slice(sel.anchorOffset);
+      const r = document.createRange();
+      r.setStart(node, sel.anchorOffset - from.length + to.length); r.collapse(true);
+      sel.removeAllRanges(); sel.addRange(r);
+      return;
+    }
+  }
+  const block = node.parentElement.closest("p");
+  if (block && block.innerText.trim() === before.trim()) {
+    const m = before.match(/^(#{1,6}|-)\s$/);
+    if (m) {
+      block.innerText = "";
+      if (m[1] === "-") document.execCommand("insertUnorderedList");
+      else document.execCommand("formatBlock", false, "H" + m[1].length);
+      renderOutline();
+    }
+  }
+});
+
+/* Mòd sijesyon: nouvo tèks an ble */
+editor.addEventListener("beforeinput", e => {
+  if (editMode !== "suggest" || e.inputType !== "insertText" || !e.data) return;
+  e.preventDefault();
+  document.execCommand("insertHTML", false, "<ins>" + e.data.replace(/</g, "&lt;") + "</ins>");
+  scheduleSave(); updateCounts();
+});
+
+/* Klike sou imaj: chanje gwosè */
+editor.addEventListener("click", e => {
+  if (e.target.tagName !== "IMG") return;
+  const w = prompt("Lajè imaj la an % (10–100):", "100");
+  if (w) { e.target.style.width = Math.max(10, Math.min(100, parseInt(w, 10) || 100)) + "%"; scheduleSave(); }
+});
+
+/* Favori ⭐ nan lis dokiman yo + filigràn lè dokiman louvri */
+const _renderList = renderList;
+renderList = function () {
+  _renderList();
+  document.querySelectorAll(".docitem").forEach(el => {
+    const t = el.querySelector(".t").textContent;
+    const d = docs.find(x => (x.title || "Dokiman san tit") === t);
+    if (d && d.star && !el.querySelector(".star")) {
+      el.querySelector(".t").insertAdjacentHTML("afterbegin", '<span class="star">⭐ </span>');
+    }
+  });
+};
+const _openDoc3 = openDoc;
+openDoc = function (id) { _openDoc3(id); $("watermark").textContent = current().watermark || ""; };
 
 load(); openDoc(currentId);
 </script>
