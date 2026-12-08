@@ -58,6 +58,18 @@
   #findBar { display:none; background: var(--bar); border-bottom: 1px solid var(--border); padding: 8px 14px; gap: 8px; align-items: center; flex-wrap: wrap; }
   #findBar.open { display: flex; }
   #findBar input { background: var(--bg); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; }
+  #outline { width: 240px; background: var(--bar); border-right: 1px solid var(--border); padding: 14px 10px; overflow-y: auto; flex: none; }
+  #outline h2 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 2px 6px 10px; }
+  .oitem { padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .oitem:hover { background: var(--hover); }
+  .oitem.l1 { font-weight: 700; font-size: 14.5px; }
+  .oitem.l2 { padding-left: 22px; font-weight: 600; }
+  .oitem.l3 { padding-left: 36px; }
+  .oitem.l4 { padding-left: 50px; color: var(--muted); }
+  .oitem.l5 { padding-left: 62px; color: var(--muted); font-size: 12.5px; }
+  .oitem.l6 { padding-left: 74px; color: var(--muted); font-size: 12.5px; }
+  #outlineEmpty { color: var(--muted); font-size: 13px; padding: 4px 8px; line-height: 1.5; }
+  @media (max-width: 1100px) { #outline { display: none; } #outline.open { display: block; position: fixed; z-index: 49; height: 100%; box-shadow: 2px 0 12px rgba(0,0,0,.25); } }
   @media (max-width: 760px) {
     #sidebar { display: none; position: fixed; z-index: 50; height: 100%; box-shadow: 2px 0 12px rgba(0,0,0,.25); }
     #sidebar.open { display: block; }
@@ -130,6 +142,7 @@
   <button class="tbtn" id="imageBtn" title="Mete imaj">🖼</button>
   <input type="file" id="imgInput" accept="image/*" hidden>
   <button class="tbtn" data-cmd="insertHorizontalRule" title="Liy orizontal">―</button>
+  <button class="tbtn" id="outlineBtn" title="Plan dokiman an (tit yo agoch)">≣</button>
   <button class="tbtn" id="findBtn" title="Chèche epi ranplase (Ctrl+H)">🔍</button>
   <button class="tbtn" id="historyBtn" title="Istorik vèsyon yo">🕘</button>
   <button class="tbtn" id="zoomOut" title="Zoom -">−</button>
@@ -150,6 +163,11 @@
     <button class="hbtn" id="newDoc">＋ Nouvo dokiman</button>
     <h2>Dokiman mwen yo</h2>
     <div id="docList"></div>
+  </aside>
+  <aside id="outline">
+    <h2>Plan dokiman an</h2>
+    <div id="outlineList"></div>
+    <div id="outlineEmpty">Tit ou mete yo (H1, H2, H3…) ap parèt isit la otomatikman.</div>
   </aside>
   <div id="scroll">
     <div id="page"><div id="editor" contenteditable="true" spellcheck="true"></div></div>
@@ -507,6 +525,37 @@ editor.addEventListener("keydown", e => {
 /* Tab la rete vizib epi aliyen nan tèks la */
 editor.style.tabSize = "4";
 editor.style.whiteSpace = "pre-wrap";
+
+
+/* --- Plan dokiman an agoch: tout tit H1-H6, an dirèk --- */
+function renderOutline() {
+  const heads = editor.querySelectorAll("h1,h2,h3,h4,h5,h6");
+  const list = $("outlineList"); list.innerHTML = "";
+  let shown = 0;
+  heads.forEach(h => {
+    const text = h.innerText.trim();
+    if (!text) return;
+    shown++;
+    const el = document.createElement("div");
+    el.className = "oitem l" + h.tagName[1];
+    el.textContent = text;
+    el.title = text;
+    el.addEventListener("click", () => {
+      h.scrollIntoView({ behavior: "smooth", block: "start" });
+      const range = document.createRange();
+      range.selectNodeContents(h); range.collapse(false);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      editor.focus();
+      $("outline").classList.remove("open");
+    });
+    list.appendChild(el);
+  });
+  $("outlineEmpty").style.display = shown ? "none" : "block";
+}
+editor.addEventListener("input", renderOutline);
+$("outlineBtn").addEventListener("click", () => $("outline").classList.toggle("open"));
+const _openDoc = openDoc;
+openDoc = function (id) { _openDoc(id); renderOutline(); };
 
 load(); openDoc(currentId);
 </script>
